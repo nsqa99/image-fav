@@ -1,103 +1,152 @@
-import Image from "next/image";
+"use client";
+import React from "react";
+import Dropzone from "@/components/Dropzone";
+import Gallery, { type GalleryItem } from "@/components/Gallery";
+import PreviewModal from "@/components/PreviewModal";
+import { downloadFavoritesZip } from "@/utils/zip";
 
-export default function Home() {
+type Filter = "all" | "favorites";
+
+export default function Page() {
+  const [items, setItems] = React.useState<GalleryItem[]>([]);
+  const [filter, setFilter] = React.useState<Filter>("all");
+  const [activeId, setActiveId] = React.useState<string | null>(null);
+
+  // React.useEffect(() => {
+  //   return () => {
+  //     items.forEach((i) => URL.revokeObjectURL(i.url));
+  //   };
+  // }, [items]);
+
+  function addFiles(files: File[]) {
+    const imgs = files.filter((f) => f.type.startsWith("image/"));
+    if (!imgs.length) return;
+
+    Promise.all(
+      imgs.map(async (file) => {
+        const url = URL.createObjectURL(file);
+        const dims = await getImageSize(url);
+        return {
+          id: crypto.randomUUID(),
+          name: file.name || "image",
+          file,
+          url,
+          favorite: false,
+          width: dims.width,
+          height: dims.height,
+        } as GalleryItem;
+      })
+    ).then((newItems) => {
+      setItems((prev) => [...newItems, ...prev]); // newest first
+    });
+  }
+
+  function toggleFav(id: string) {
+    setItems((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, favorite: !i.favorite } : i))
+    );
+  }
+
+  const visible = React.useMemo(
+    () => (filter === "favorites" ? items.filter((i) => i.favorite) : items),
+    [items, filter]
+  );
+
+  function openById(id: string) {
+    setActiveId(id);
+  }
+
+  function navPrev() {
+    if (!activeId) return;
+    const idx = visible.findIndex((i) => i.id === activeId);
+    const prev = idx <= 0 ? visible.length - 1 : idx - 1;
+    setActiveId(visible[prev]?.id ?? null);
+  }
+
+  function navNext() {
+    if (!activeId) return;
+    const idx = visible.findIndex((i) => i.id === activeId);
+    const next = idx >= visible.length - 1 ? 0 : idx + 1;
+    setActiveId(visible[next]?.id ?? null);
+  }
+
+  async function downloadFavs() {
+    const favs = items.filter((i) => i.favorite);
+    await downloadFavoritesZip(
+      favs.map((f) => ({ name: f.name, file: f.file }))
+    );
+
+    // Revoke URLs for downloaded favorites
+    favs.forEach((f) => URL.revokeObjectURL(f.url));
+
+    // Optionally remove them from state
+    setItems((prev) => prev.filter((i) => !i.favorite));
+  }
+
+  const favCount = items.filter((i) => i.favorite).length;
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="container">
+      <h1 style={{ marginBottom: 8 }}>Image Favorites</h1>
+      <div className="toolbar">
+        <div className="filter-tabs" role="tablist" aria-label="Filter">
+          <button
+            className={filter === "all" ? "active" : ""}
+            onClick={() => setFilter("all")}
+            role="tab"
+            aria-selected={filter === "all"}
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            All ({items.length})
+          </button>
+          <button
+            className={filter === "favorites" ? "active" : ""}
+            onClick={() => setFilter("favorites")}
+            role="tab"
+            aria-selected={filter === "favorites"}
           >
-            Read our docs
-          </a>
+            Favorites ({favCount})
+          </button>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+
+        <div className="spacer" />
+
+        <button onClick={downloadFavs} disabled={favCount === 0} title="Download all favorites as ZIP">
+          Download favorites
+        </button>
+
+        <button
+          onClick={() => {
+            items.forEach((i) => URL.revokeObjectURL(i.url));
+            setItems([]);
+          }}
+          disabled={items.length === 0}
         >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+          Remove all
+        </button>
+        {/* <span className="badge">Tip: Open an image, then use ← →, +, −, 0</span> */}
+      </div>
+
+      <Dropzone onFiles={addFiles} />
+
+      <Gallery items={visible} onToggleFav={toggleFav} onOpen={openById} />
+
+      <PreviewModal
+        items={visible}
+        activeId={activeId}
+        onClose={() => setActiveId(null)}
+        onPrev={navPrev}
+        onNext={navNext}
+        onToggleFav={(id) => toggleFav(id)}
+      />
     </div>
   );
+}
+
+function getImageSize(url: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = reject;
+    img.src = url;
+  });
 }
